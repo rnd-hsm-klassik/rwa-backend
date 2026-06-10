@@ -8,7 +8,7 @@ the ingest endpoint every few seconds.
 Usage:
     pip install requests
     python3 scripts/fake_data.py --url https://<DOMAIN> --token <INGEST_TOKEN> \
-        --lat 47.3769 --lon 8.5417 --devices 4
+        --lat 47.55515586780925 --lon 7.587013699303694 --devices 4
 """
 
 import argparse
@@ -89,8 +89,8 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--url", required=True, help="base URL, e.g. https://telemetry.example.org")
     p.add_argument("--token", required=True)
-    p.add_argument("--lat", type=float, default=47.3769)
-    p.add_argument("--lon", type=float, default=8.5417)
+    p.add_argument("--lat", type=float, default=47.55515586780925)
+    p.add_argument("--lon", type=float, default=7.587013699303694)
     p.add_argument("--devices", type=int, default=4)
     p.add_argument("--interval", type=float, default=5.0, help="seconds between batches")
     args = p.parse_args()
