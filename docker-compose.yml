@@ -2,7 +2,7 @@ name: rwa-backend
 
 services:
   traefik:
-    image: traefik:v3.4
+    image: traefik:v3.6
     restart: unless-stopped
     command:
       - --providers.docker=true
@@ -56,7 +56,7 @@ services:
       - traefik.http.services.ingest.loadbalancer.server.port=8000
 
   grafana:
-    image: grafana/grafana:11.6.1
+    image: grafana/grafana:13.0.1
     restart: unless-stopped
     environment:
       GF_SECURITY_ADMIN_USER: admin
