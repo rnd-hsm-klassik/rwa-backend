@@ -121,7 +121,7 @@ counter as-is; app-origin events use a separate app counter offset by 2^32. This
 This is the dead-zone dataset; do not thin it out.
 
 | Field | Type | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `lat`, `lon` | double | degrees (UBX 1e-7 scaled → float on device) |
 | `height_m` | float | ellipsoidal height |
 | `fix_type` | uint8 | UBX fixType: 0 none … 3 = 3D, 4 = GNSS+DR |
@@ -134,7 +134,7 @@ This is the dead-zone dataset; do not thin it out.
 **`heartbeat`** — every 15 s from the device.
 
 | Field | Notes |
-|---|---|
+| --- | --- |
 | `uptime_ms`, `free_heap` | basic health |
 | `wifi_rssi` | hotspot link quality (dBm) |
 | `ntrip_connected` | bool |
@@ -190,7 +190,7 @@ e.g. `i2c_timeout_bno080`), `msg` (free text, ≤ 200 chars).
 docker-compose stack on the existing EC2 instance, behind Traefik with Let's Encrypt:
 
 | Service | Image | Role |
-|---|---|---|
+| --- | --- |--- |
 | traefik | traefik:v3 | TLS, routing: `/v1/*` → ingest, `/grafana` → Grafana |
 | db | timescale/timescaledb (pg16) | storage; not exposed publicly |
 | ingest | local build (FastAPI) | `POST /v1/batch`: auth, validate, bulk insert |
@@ -238,7 +238,7 @@ Operations: nightly `pg_dump` to S3 (host cron + `scripts/backup.sh`), disk-usag
 ## 10. Decision log
 
 | Date | Decision | Rationale |
-|---|---|---|
+| --- | --- | --- |
 | 2026-06 | Gateway pattern (all telemetry via iPhone) | existing BLE link, enrichment, buffering, ESP32 resource budget |
 | 2026-06 | Two-table storage (typed `gnss_fix` + generic `events`) | heatmap query performance vs. schema flexibility |
 | 2026-06 | TimescaleDB over plain Postgres | free in compose; time-bucketing, compression |
