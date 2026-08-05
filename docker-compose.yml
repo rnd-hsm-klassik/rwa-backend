@@ -36,8 +36,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    # NOTE: intentionally not exposed publicly. For psql access use:
-    #   docker compose exec db psql -U rwa rwa
+    ports:
+      # Loopback only: reachable from the EC2 host itself, never the internet.
+      # Remote GUI clients connect through an SSH tunnel (see README), or use:
+      #   docker compose exec db psql -U rwa rwa
+      - "127.0.0.1:5432:5432"
 
   ingest:
     build: ./ingest
