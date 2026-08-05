@@ -67,9 +67,9 @@ without GNSS fixes (e.g. indoor tests) still show up:
 
 ```sql
 WITH activity AS (
-    SELECT session_id, device_id, soundwalk_id, time FROM gnss_fix
+    SELECT session_id, device_id, regexp_replace(soundwalk_id, '^.*/(.*)', '\1') as soundwalk_id, time FROM gnss_fix
     UNION ALL
-    SELECT session_id, device_id, soundwalk_id, time FROM events
+    SELECT session_id, device_id, regexp_replace(soundwalk_id, '^.*/(.*)', '\1') as soundwalk_id, time FROM events
 )
 SELECT
     session_id,
@@ -90,9 +90,9 @@ spent on a given content bundle:
 
 ```sql
 WITH activity AS (
-    SELECT device_id, soundwalk_id, session_id, time FROM gnss_fix
+    SELECT device_id, regexp_replace(soundwalk_id, '^.*/(.*)', '\1') as soundwalk_id, session_id, time FROM gnss_fix
     UNION ALL
-    SELECT device_id, soundwalk_id, session_id, time FROM events
+    SELECT device_id, regexp_replace(soundwalk_id, '^.*/(.*)', '\1') as soundwalk_id, session_id, time FROM events
 )
 SELECT
     device_id,
@@ -111,9 +111,9 @@ Rolled up to one row per device × soundwalk (first/last use, session count):
 
 ```sql
 WITH activity AS (
-    SELECT device_id, soundwalk_id, session_id, time FROM gnss_fix
+    SELECT device_id, regexp_replace(soundwalk_id, '^.*/(.*)', '\1') as soundwalk_id, session_id, time FROM gnss_fix
     UNION ALL
-    SELECT device_id, soundwalk_id, session_id, time FROM events
+    SELECT device_id, regexp_replace(soundwalk_id, '^.*/(.*)', '\1') as soundwalk_id, session_id, time FROM events
 )
 SELECT
     device_id,
