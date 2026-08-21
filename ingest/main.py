@@ -37,6 +37,19 @@ EVENT_COLS = (
 # Envelope/common fields; everything else an event carries goes into payload.
 NON_PAYLOAD_KEYS = {"seq", "time", "t_dev_ms", "type", "severity"}
 
+# gnss_fix.h_acc_mm/v_acc_mm are int4 in the db; the u-blox module reports
+# these as uint32 and saturates to 0xFFFFFFFF when it has no fix at all,
+# which overflows int4. Store NULL rather than clamping:
+# the saturated value means "no accuracy estimate", not "a very bad one", and
+# fix_type/carr_soln already flag the fix as unusable.
+INT32_MAX = 2147483647
+
+def _int32_or_null(value):
+    if value is None:
+        return None
+    value = int(value)
+    return value if value <= INT32_MAX else None
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -105,7 +118,7 @@ async def batch(request: Request):
                 gnss_rows.append(common + (
                     float(ev["lat"]), float(ev["lon"]), ev.get("height_m"),
                     ev.get("fix_type"), ev.get("carr_soln"),
-                    ev.get("h_acc_mm"), ev.get("v_acc_mm"),
+                    _int32_or_null(ev.get("h_acc_mm")), _int32_or_null(ev.get("v_acc_mm")),
                     ev.get("num_sv"), ev.get("pdop"), ev.get("corr_age_ms"),
                 ))
             else:
