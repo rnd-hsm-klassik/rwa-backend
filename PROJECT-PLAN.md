@@ -1,10 +1,15 @@
 # rwa Telemetry & Fleet Infrastructure — Project Plan
 
-> Shared context document for the `rtk-rover`, `rwa-client`, and `rwa-backend` repositories.
+> Shared context document for the `rtk-rover`, `rwa-player`, and `rwa-backend` repositories.
 > Lives in Claude project knowledge and in the root of each repo. Update it when architectural
 > decisions change — it is the single source of truth for the cross-repo contract.
 
 Status: v1 draft — 2026-06-10
+Status: v2 draft — 2026-06-29
+
+This is currently tracked in the `rtk-rover` repository, to document the implementation process.
+Once done, move it back into the directory containing all project repos (or symlink it), so other repos can reference to it as well.
+
 Deployment target: ~10 headsets, one permanent installation, 2-month run.
 
 ---
@@ -18,14 +23,16 @@ app and acts as the gateway between the headset and our backend.
 | Component | Repo | Role |
 | --- | --- | --- |
 | rtk-rover | `rtk-rover` | ESP32 firmware: RTK GNSS + head tracking, streamed over BLE |
-| rwa-client | `rwa-client` | iOS app: binaural soundwalk playback, BLE central, telemetry gateway |
+| rwa-player | `rwa-player` | iOS app (previously called rwa-client): binaural soundwalk playback, BLE central, telemetry gateway |
 | rwa-backend | `rwa-backend` | docker-compose stack on AWS EC2: ingest, storage, dashboards |
+
+Note on naming rwa-player: The app/repo previously was called rwa-client. There is ongoing efford to change that to rwa-player. Repo-name and in-app strings is done, directories inside the project still carry rwaClient, dangerous to rename this with a XCode project relying on them...
 
 ### Hardware (per headset)
 
 - Adafruit Feather ESP32 Huzzah (FreeRTOS runtime)
-- SparkFun GPS-RTK-SMA Breakout ZED-F9P (Qwiic/I²C) — RTK GNSS
-- SparkFun BNO080 Breakout (I²C) — head-tracking IMU
+- SparkFun GPS-RTK-SMA Breakout ZED-F9P (Qwiic/I²C): RTK GNSS
+- SparkFun BNO080 Breakout (I²C): head-tracking IMU
 
 ### Connectivity
 
@@ -59,7 +66,7 @@ All telemetry flows **device → BLE → app → HTTPS → backend**. The ESP32 
 to the backend directly.
 
 - refnet (NTRIP) ⇢ [WiFi via iPhone hotspot] ⇢ ESP32 (rtk-rover)
-- ESP32 (rtk-rover) ⇢ [BLE] ⇢ iPhone app (rwa-client) ⇢ [HTTPS] ⇢ backend (rwa-backend)
+- ESP32 (rtk-rover) ⇢ [BLE] ⇢ iPhone app (rwa-player) ⇢ [HTTPS] ⇢ backend (rwa-backend)
 
 ![rtk_rover_telemetry_architecture](./rtk_rover_telemetry_architecture.svg)
 
@@ -174,7 +181,7 @@ e.g. `i2c_timeout_bno080`), `msg` (free text, ≤ 200 chars).
 
 ---
 
-## 6. App responsibilities (rwa-client)
+## 6. App responsibilities (rwa-player)
 
 1. Decode BLE frames, stamp `time` + envelope context, append to SQLite (`pending_events`).
 2. Emit its own `app_event`s into the same store.
@@ -231,7 +238,7 @@ Operations: nightly `pg_dump` to S3 (host cron + `scripts/backup.sh`), disk-usag
 
 1. Event schema v1 (§4) — this document.
 2. Backend stack up; build dashboards against `scripts/fake_data.py` synthetic traffic.
-3. rwa-client: SQLite buffer + uploader, tested with canned events.
+3. rwa-player: SQLite buffer + uploader, tested with canned events.
 4. rtk-rover: telemetry GATT service + trace task; watch real events land in Grafana.
 5. OTA partition table ships with the first trace-task firmware build.
 
@@ -244,3 +251,4 @@ Operations: nightly `pg_dump` to S3 (host cron + `scripts/backup.sh`), disk-usag
 | 2026-06 | TimescaleDB over plain Postgres | free in compose; time-bucketing, compression |
 | 2026-06 | Dedup key `(device_id, session_id, seq)` w/ split seq ranges | idempotent uploads with retries |
 | 2026-06 | Static bearer token auth for ingest | 10 trusted devices we own; revisit if fleet grows |
+| 2026-07 | rename rwa-client to rwa-player | More descriptive app name, clear distinction between creator and backend |
