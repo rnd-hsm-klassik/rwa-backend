@@ -29,12 +29,15 @@ GNSS_COLS = (
     "time", "device_id", "session_id", "seq", "t_dev_ms", "soundwalk_id",
     "fw_version", "lat", "lon", "height_m", "fix_type", "carr_soln",
     "h_acc_mm", "v_acc_mm", "num_sv", "pdop", "corr_age_ms",
+    "source", "dev_seq",
 )
 EVENT_COLS = (
     "time", "device_id", "session_id", "seq", "t_dev_ms", "soundwalk_id",
     "fw_version", "app_version", "type", "severity", "payload",
 )
 # Envelope/common fields; everything else an event carries goes into payload.
+# `source` and `dev_seq` (PROJECT-PLAN.md §4.2) deliberately stay in payload
+# for the generic table; they get typed columns only on gnss_fix.
 NON_PAYLOAD_KEYS = {"seq", "time", "t_dev_ms", "type", "severity"}
 
 # gnss_fix.h_acc_mm/v_acc_mm are int4 in the db; the u-blox module reports
@@ -120,6 +123,7 @@ async def batch(request: Request):
                     ev.get("fix_type"), ev.get("carr_soln"),
                     _int32_or_null(ev.get("h_acc_mm")), _int32_or_null(ev.get("v_acc_mm")),
                     ev.get("num_sv"), ev.get("pdop"), ev.get("corr_age_ms"),
+                    ev.get("source"), ev.get("dev_seq"),
                 ))
             else:
                 payload = {k: v for k, v in ev.items() if k not in NON_PAYLOAD_KEYS}

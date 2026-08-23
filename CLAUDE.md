@@ -26,8 +26,11 @@ docker-compose on a single AWS EC2 instance:
 - Health: `curl https://$DOMAIN/v1/health`
 - Synthetic traffic for dashboard building:
   `python3 scripts/fake_data.py --url https://$DOMAIN --token $INGEST_TOKEN --lat <site> --lon <site>`
-- Schema changes after first boot: `db/init/` only runs on an empty volume — apply
-  migrations manually via psql (or add a migration tool if churn increases).
+- Schema changes after first boot: `db/init/` only runs on an empty volume. Additive
+  changes are numbered files in `db/migrations/`, applied by hand once per deployment
+  (`docker compose exec -T db psql -U rwa rwa < db/migrations/NNN_*.sql`) **and** folded
+  into `db/init/001_schema.sql` so fresh volumes match. Applied so far on production:
+  none. `002_gnss_fix_source_dev_seq.sql` is pending.
 
 ## Conventions & constraints
 
@@ -42,9 +45,9 @@ docker-compose on a single AWS EC2 instance:
   rows submitted, not the rows inserted.
 - Every event carries `source` (`rtk_headtracker` / `headtracker` / `phone` /
   `creator`); firmware-created events additionally carry `dev_seq` and
-  `t_dev_ms` (per-boot counters, diagnostic only). The typed `gnss_fix` insert
-  drops fields that have no column — `source` and `dev_seq` need columns there
-  (additive), while they land in `payload` for the generic table.
+  `t_dev_ms` (per-boot counters, diagnostic only). On `gnss_fix` these are typed
+  columns (`source`, `dev_seq`; NULL on rows from pre-v3 app builds); in the
+  generic `events` table they stay inside `payload`.
 - Unknown event types are stored in `events` with full payload — additive schema
   evolution must keep working (PROJECT-PLAN.md §4.4).
 - `gnss_fix` is the hot table for Geomap dashboards; new query patterns should get

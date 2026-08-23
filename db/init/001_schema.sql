@@ -1,5 +1,7 @@
 -- rwa telemetry schema v1 — see PROJECT-PLAN.md §4 and §7.
 -- Runs automatically on first container start (docker-entrypoint-initdb.d).
+-- Later additive changes live in db/migrations/ and are folded in here as
+-- well, so a fresh volume and a migrated one end up identical.
 
 CREATE EXTENSION IF NOT EXISTS timescaledb;
 
@@ -12,8 +14,10 @@ CREATE TABLE gnss_fix (
     received_at  timestamptz NOT NULL DEFAULT now(),
     device_id    text        NOT NULL,
     session_id   text        NOT NULL,
-    seq          bigint      NOT NULL,
-    t_dev_ms     bigint,                        -- millis since device boot
+    seq          bigint      NOT NULL,          -- app-assigned (its store row id), the dedup key
+    source       text,                          -- rtk_headtracker | headtracker | phone | creator; NULL = pre-v3 row
+    dev_seq      bigint,                        -- firmware frame counter, per boot; NULL unless created by the firmware
+    t_dev_ms     bigint,                        -- millis since assembly boot; NULL unless created by the firmware
     soundwalk_id text,
     fw_version   text,
 
@@ -31,14 +35,17 @@ CREATE TABLE gnss_fix (
 
 SELECT create_hypertable('gnss_fix', 'time');
 
--- Dedup key for idempotent batch retries. Hypertable unique indexes must
--- include the partitioning column, hence `time` in the index; identical
--- retried rows carry identical timestamps, so dedup still holds.
+-- Dedup key for idempotent batch retries (PROJECT-PLAN.md §4.2): the event
+-- identity is (device_id, seq); session_id only namespaces a seq restart
+-- after an app reinstall. Hypertable unique indexes must include the
+-- partitioning column, hence `time` in the index.
 CREATE UNIQUE INDEX gnss_fix_dedup
     ON gnss_fix (device_id, session_id, seq, time);
 
 CREATE INDEX gnss_fix_device_time ON gnss_fix (device_id, time DESC);
 CREATE INDEX gnss_fix_carr_soln_time ON gnss_fix (carr_soln, time DESC);
+-- Dead-zone dashboards filter to the RTK headtracker's own fixes.
+CREATE INDEX gnss_fix_source_time ON gnss_fix (source, time DESC);
 
 -- ---------------------------------------------------------------------------
 -- Generic event stream: heartbeats, errors, status changes, app events,

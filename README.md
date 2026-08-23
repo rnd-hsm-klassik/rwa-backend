@@ -57,7 +57,7 @@ instance: `docker compose exec db psql -U rwa rwa`.
 
 The schema (see `db/init/001_schema.sql`) has two hypertables: `gnss_fix` (1 Hz
 typed GNSS stream) and `events` (heartbeats, errors, everything else). Both carry
-`device_id`, `session_id` (one UUID per walk session, minted by the app) and
+`device_id` (the unit label), `session_id` (one UUID per app launch, minted by the app) and
 `soundwalk_id` (the content/project bundle being played). A few useful queries:
 
 ### Soundwalk sessions and their duration
