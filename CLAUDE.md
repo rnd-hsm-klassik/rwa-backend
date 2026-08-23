@@ -1,10 +1,12 @@
 # CLAUDE.md — rwa-backend
 
-Telemetry backend for the rwa audio-AR installation: ~10 ESP32-based headsets stream
-structured events through an iOS gateway app to this stack. Goals: error tracking,
-live fleet view, and RTK GNSS quality statistics (dead-zone heatmaps over the
-installation map). Read `PROJECT-PLAN.md` first — §4 defines the event schema
-(cross-repo contract with `rtk-rover` and `rwa-client`), §7 describes this stack.
+Telemetry backend for the rwa audio-AR installation: ~10 units (an ESP32-based
+*headset assembly* plus an iPhone running RWA Player, the gateway app) stream
+structured events to this stack. Goals: error tracking, live fleet view, and RTK
+GNSS quality statistics (dead-zone heatmaps over the installation map). Read
+`PROJECT-PLAN.md` first — §1.1 is the glossary (`device_id` = the *unit* label
+`rwa-hs-N`; "device" in SQL means the unit), §4 defines the event schema
+(cross-repo contract with `rtk-rover` and `rwa-player`), §7 describes this stack.
 
 ## Stack
 
@@ -33,7 +35,16 @@ docker-compose on a single AWS EC2 instance:
   in SQL/Grafana. Resist adding processing here.
 - Inserts are idempotent via `ON CONFLICT DO NOTHING` on
   `(device_id, session_id, seq, time)` — never break this; client retry safety
-  depends on it.
+  depends on it. `seq` is assigned by the app (its SQLite row id, PROJECT-PLAN.md
+  §4.2); `session_id` only guards against a counter restart after a reinstall,
+  and `time` is in the index because Timescale requires the partition column.
+  Duplicates are dropped silently: the response's `accepted_*` counts are the
+  rows submitted, not the rows inserted.
+- Every event carries `source` (`rtk_headtracker` / `headtracker` / `phone` /
+  `creator`); firmware-created events additionally carry `dev_seq` and
+  `t_dev_ms` (per-boot counters, diagnostic only). The typed `gnss_fix` insert
+  drops fields that have no column — `source` and `dev_seq` need columns there
+  (additive), while they land in `payload` for the generic table.
 - Unknown event types are stored in `events` with full payload — additive schema
   evolution must keep working (PROJECT-PLAN.md §4.4).
 - `gnss_fix` is the hot table for Geomap dashboards; new query patterns should get
@@ -44,12 +55,13 @@ docker-compose on a single AWS EC2 instance:
 
 ## Dashboards to build (Grafana, provision as JSON under grafana/provisioning/dashboards/)
 
-1. Dead-zone map: Geomap on `gnss_fix`, color by `carr_soln`; layer 2 filtered to
-   `corr_age_ms > 5000` (GNSS dead zone vs. correction-delivery gap)
+1. Dead-zone map: Geomap on `gnss_fix` where `source = 'rtk_headtracker'`, color by
+   `carr_soln`; layer 2 filtered to `corr_age_ms > 5000` (GNSS dead zone vs.
+   correction-delivery gap)
 2. Live fleet: `SELECT * FROM last_fix_per_device`
-3. Device health: heartbeat recency (`last_heartbeat_per_device`), error counts,
+3. Unit health: heartbeat recency (`last_heartbeat_per_device`), error counts,
    RTK-fixed percentage, NTRIP reconnects
-4. Alerts: no heartbeat > 5 min per device; any `events.severity >= 2`; disk usage
+4. Alerts: no heartbeat > 5 min per unit; any `events.severity >= 2`; disk usage
 
 ## Ops
 

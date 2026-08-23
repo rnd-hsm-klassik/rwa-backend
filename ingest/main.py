@@ -1,6 +1,6 @@
 """rwa ingest service — POST /v1/batch
 
-Receives gzipped JSON event batches from rwa-client (see PROJECT-PLAN.md §4),
+Receives gzipped JSON event batches from rwa-player (see PROJECT-PLAN.md §4),
 authenticates with a static bearer token, routes gnss_fix events into the typed
 table and everything else into the generic events table. Inserts are idempotent
 (ON CONFLICT DO NOTHING on the dedup index), so client retries are safe.
