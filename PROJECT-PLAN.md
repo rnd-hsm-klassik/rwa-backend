@@ -37,9 +37,9 @@ the "retired" column lists what they replace.
 
 | Term | Meaning | Identity / notes | Retired words |
 | --- | --- | --- | --- |
-| **Headset assembly** (short: *assembly*) | What the visitor wears: headphones + microphone + ESP32 board + LiPo cell + BNO080 IMU, plus ZED-F9P receiver and antenna in the RTK variant. Two kinds: the **RTK headtracker** (firmware rtk-rover; positioning, heading and diagnostics telemetry) and the plain **headtracker** (firmware RWAHT; heading only). | **Assembly label** = the BLE advertised name = the sticker. RTK: assigned at build time from `tools/fleet-secrets.ini` (`ble_name`, defaulting to the section name, e.g. `rwa-hs-2`); assemblies without a fleet entry fall back to `rtkrover-<chip-id>`. RWAHT: `rwahtNN`. | "headset", "tracker", "rover" (for the hardware), "device" (for the ESP32) |
+| **Headset assembly** (short: *assembly*) | What the visitor wears: headphones + microphone + ESP32 board + LiPo cell + BNO080 IMU, plus ZED-F9P receiver and antenna in the RTK variant. Two kinds: the **RTK headtracker** (firmware rtk-rover; positioning, heading and diagnostics telemetry) and the plain **headtracker** (firmware RWAHT; heading only). | **Assembly label** = the BLE advertised name = the sticker.<br>RTK variant: assigned at build time from `tools/fleet-secrets.ini` (`ble_name`, defaulting to the section name, e.g. `rwa-hs-2`); assemblies without a fleet entry fall back to `rtkrover-<chip-id>`.<br>RWAHT variant: `rwahtNN`. | "headset", "tracker", "rover" (for the hardware), "device" (for the ESP32) |
 | **Rover** | The RTK *role* of the GNSS receiver in the assembly: the mobile receiver whose position is corrected against a fixed base/reference station (the refnet NTRIP caster). Names a function, not hardware. | Lives on in the firmware/repo name *rtk-rover* and in GNSS prose only. | — |
-| **Board** | The bare ESP32 Feather. Exists only at flashing time. | CP2104 serial / chip id, mapped to the assembly label in `tools/known-boards.txt`. | "board label" (→ assembly label), "unit" for the bare board |
+| **Board** | The bare ESP32 Feather. | CP2104 serial / chip id, mapped to the assembly label in `tools/known-boards.txt`. | "board label" (→ assembly label), "unit" for the bare board |
 | **Phone** | The iPhone running **RWA Player** (the *app*); the telemetry gateway. | Named after its unit, and its personal hotspot SSID is the unit label. Both are conventions applied by hand at provisioning time: iOS does not let the app read the phone's name, so the unit label is typed into Settings or provisioned. | — |
 | **Unit** | Assembly + phone + accessories: what is handed to a visitor. | **Unit label** `rwa-hs-N`. This is `device_id` on the wire (field name kept for backend compatibility; "device" in SQL and backend prose means the unit). By convention unit label == the unit's assembly label == hotspot SSID. | `hs-03`-style ids, "rwa-phone-N" |
 | **Session** | One process launch of RWA Player. | `session_id` (UUID), minted at launch. Not rotated on BLE (re)connect. | — |
@@ -48,10 +48,10 @@ the "retired" column lists what they replace.
 | **dev_seq** | The RTK headtracker's own frame counter (CBOR key 1): per boot, assigned when the firmware *creates* the event. A gap/loss diagnostic, never a key. | Only on events created by the firmware. | `seq` as the device counter |
 | **t_dev_ms** | `millis()` on the assembly when the firmware *created* the event; per boot. | Only on events created by the firmware. | — |
 
-Phone-side identity settings (Settings ▸ Identity, `player-settings.plist` provisioning):
+Phone-side identity settings (Settings -> Identity, `player-settings.plist` provisioning):
 
-- **Unit ID** (`unitId`) — required. Becomes `device_id`.
-- **Headset assembly** (`assemblyId`) — optional override of the BLE name to connect to. When
+- **Unit ID** (`unitId`): required. Becomes `device_id`.
+- **Headset assembly** (`assemblyId`): optional override of the BLE name to connect to. When
   empty, the app connects to the assembly advertising the unit label. Set it only when a phone
   runs with an assembly that is not its unit's own (a spare `rwa-hs-7`, or an RWAHT `rwaht01`).
 - Telemetry reports `assembly_id` = the advertised name of the assembly *actually connected*, so
@@ -191,7 +191,10 @@ over the same walk; `source` separates them. Which source *drives the hero* is a
 separate statement, reported as `position_source` in the app heartbeat.
 
 **`gnss_fix`**: emitted at 1 Hz from UBX-NAV-PVT (+ correction-age from RXM-COR/RTCM bookkeeping).
-This is the dead-zone dataset; do not thin it out.
+This is the dead-zone dataset; do not thin it out. Emitted only when the receiver delivered a
+fresh solution: when its output stalls the stream gaps rather than repeating stale fixes.
+A gap here plus a `gnss_pipe_stall` error and a collapsed heartbeat `loops_pos` is the
+receiver-degraded signature.
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -201,7 +204,7 @@ This is the dead-zone dataset; do not thin it out.
 | `carr_soln` | uint8 | 0 = none, 1 = RTK float, 2 = RTK fixed |
 | `h_acc_mm`, `v_acc_mm` | uint32 | u-blox accuracy estimates |
 | `num_sv` | uint8 | satellites used |
-| `pdop` | float | |
+| `pdop` | float | position dilution of precision |
 | `corr_age_ms` | uint32 | age of last RTCM correction applied; 0xFFFFFFFF = never |
 
 App-created fixes (`source` = `phone` from CoreLocation, `creator` from the simulator) carry
@@ -221,6 +224,8 @@ assembly; absent for `phone`).
 | `ntrip_connected` | bool |
 | `fw_version` | redundant with envelope, but lets the backend detect mismatches. Cut off after 32 bytes on the BLE leg — enough for semver plus git hash |
 | `dropped_frames` | cumulative count of telemetry frames dropped on-device (ring-buffer overflow); resets on boot |
+| `heap_min` | lowest free heap since boot (bytes). Together with `free_heap` it bounds the between-heartbeat transients that point samples miss (added for the 2026-08-21 underrun diagnosis) |
+| `loops_ntrip`, `loops_pos` | NTRIP-task / position-task loop iterations completed since the previous heartbeat (healthy: ~15 / ~150 per 15 s). A collapse toward 1 is the GNSS-pipeline-slowdown signature (see the `gnss_pipe_stall` error) |
 | `batt_mv` | LiPo pack voltage in mV, read from the Feather's 2:1 divider on A13 (ADC1, unaffected by WiFi). Single-cell: ~4200 full, ~3300 empty. 0 = unknown. Consumers derive a percentage; the firmware ships no discharge curve |
 
 **`heartbeat`** (app, `source` = `phone`): every 15 s from RWA Player: `uptime_ms` (app),
@@ -248,8 +253,10 @@ The codes are part of the contract (they will be alert labels). What the firmwar
 | `ntrip_rtcm_timeout` | 1 | no corrections for 10 s, dropping the caster connection |
 | `ntrip_bad_response` | 2 | caster answered, but not with a correction stream (`msg` carries the reply) |
 | `ntrip_request_overflow` | 2 | the request to the caster did not fit its buffer: a config mistake, not a field fault |
-| `i2c_bus_rtk_failed` | 2 | the sensor bus would not start |
-| `i2c_bno080_not_detected` | 2 | head-tracking IMU not answering |
+| `gnss_pipe_stall` | 1 | a GNSS-pipeline step ran over threshold (5 s): one NTRIP-task iteration (`msg` carries the mutex/checkUblox/push/GGA phase breakdown; the remainder is connect/response time) or one position-task `updatePosition` mutex hold. Diagnosis instrumentation for the 2026-08 slowdowns; rate-limited to one per 10 s per site |
+| `gnss_degraded` | 2 | the receiver produced no GGA for 30 s (mute module, bench 4.1 2026-08-24) and a recovery-ladder rung ran: `msg` carries silence duration, attempt number and action (reconfigure → sw reset → hard reset). While silent, caster connects are skipped (a VRS streams nothing without GGA) |
+| `i2c_bus_rtk_failed` | 3 | the sensor bus would not start |
+| `i2c_bno080_not_detected` | 3 | head-tracking IMU not answering |
 | `i2c_gnss_not_detected` | 3 | GNSS receiver not answering: the assembly is useless without it |
 | `reset_brownout` | 2 | the previous boot ended in a power brownout |
 | `reset_panic` | 2 | the previous boot ended in a firmware crash |
@@ -358,6 +365,9 @@ Type-specific keys start at 10 (`type` disambiguates, so numbers repeat across t
 | | 14 | `fw_version` | text (≤ 32 B) |
 | | 15 | `dropped_frames` | uint |
 | | 16 | `batt_mv` | uint |
+| | 17 | `heap_min` | uint |
+| | 18 | `loops_ntrip` | uint |
+| | 19 | `loops_pos` | uint |
 | `ntrip_status` | 10 | `state` | uint: 0 = disconnected, 1 = connected, 2 = reconnecting |
 | | 11 | `reconnects` | uint |
 | | 12 | `bytes_rx` | uint |
